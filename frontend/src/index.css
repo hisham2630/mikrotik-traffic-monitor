@@ -218,6 +218,13 @@ body { font-family: system-ui, sans-serif; background: #141414; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.device-card-badge--empty {
+  width: 100%;
+}
+.device-card-badge--empty .device-card-badge-name {
+  max-width: none;
+  white-space: normal;
+}
 .device-card-badge-tx { color: #69b1ff; }
 .device-card-badge-rx { color: #95de64; }
 .device-card-badge--active {
@@ -235,11 +242,25 @@ body { font-family: system-ui, sans-serif; background: #141414; }
 }
 
 .device-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 6px;
   padding: 0 8px 2px;
+}
+.device-card-stats {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  font-size: 9px;
+  font-weight: 600;
+  color: #bfbfbf;
 }
 .device-card-poll {
   font-size: 9px;
   color: #8c8c8c;
+  margin-left: auto;
 }
 
 .device-card-footer {

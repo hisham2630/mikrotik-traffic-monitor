@@ -20,6 +20,7 @@ export default function DeviceDetail() {
   const [liveTail, setLiveTail] = useState({});
   // liveStats: { [ifaceName]: {tx, rx} } — latest values for header display
   const [liveStats, setLiveStats] = useState({});
+  const [deviceStats, setDeviceStats] = useState(null);
   // Track the latest sample timestamp per interface to avoid duplicates.
   const latestTs = useRef({});
 
@@ -30,6 +31,7 @@ export default function DeviceDetail() {
     ]);
     setDevice(d);
     setIfaces(ensureArray(ifs));
+    if (d?.stats) setDeviceStats(d.stats);
   }, [deviceId]);
 
   useEffect(() => {
@@ -40,6 +42,11 @@ export default function DeviceDetail() {
     if (msg.type === 'status') {
       const st = msg.payload;
       setDevice((d) => (d ? { ...d, online: st.online, last_error: st.error || '' } : d));
+      return;
+    }
+    if (msg.type === 'device_stats') {
+      const st = msg.payload;
+      if (st?.device_id === deviceId) setDeviceStats(st);
       return;
     }
     if (msg.device_id !== deviceId) return;
@@ -149,8 +156,21 @@ export default function DeviceDetail() {
             {device.last_error}
           </Text>
         )}
+        {deviceStats && (
+          <Text style={{ fontSize: 11, marginLeft: 8 }}>
+            CPU {deviceStats.cpu_load}% · RAM{' '}
+            {deviceStats.total_memory ? `${deviceStats.ram_used_pct}%` : '—'} · Up{' '}
+            {deviceStats.uptime || '—'}
+          </Text>
+        )}
       </div>
-      <Tabs size="small" items={tabItems} />
+      {ensureArray(ifaces).length === 0 ? (
+        <Text type="secondary">
+          {device.online ? 'online, no monitored interfaces' : 'offline, no monitored interfaces'}
+        </Text>
+      ) : (
+        <Tabs size="small" items={tabItems} />
+      )}
     </div>
   );
 }

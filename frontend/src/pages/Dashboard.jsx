@@ -272,7 +272,7 @@ export default function Dashboard() {
           )}
         </div>
       ) : (
-        <DashboardTableView overview={filteredOverview} live={live} />
+        <DashboardTableView overview={filteredOverview} live={live} deviceStatsById={deviceStatsById} />
       )}
     </div>
   );

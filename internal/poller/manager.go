@@ -19,16 +19,16 @@ type counterSnap struct {
 }
 
 type Manager struct {
-	db       *models.DB
-	hub      *wshub.Hub
-	out      chan<- models.TrafficSample
-	mu       sync.RWMutex
-	workers  map[int64]chan struct{}
-	status   map[int64]bool
-	lastErr  map[int64]string
-	prev     map[int64]map[string]counterSnap
-	latest   map[string]models.TrafficSample // key: "deviceID:interface"
-	stats    map[int64]models.DeviceStats
+	db      *models.DB
+	hub     *wshub.Hub
+	out     chan<- models.TrafficSample
+	mu      sync.RWMutex
+	workers map[int64]chan struct{}
+	status  map[int64]bool
+	lastErr map[int64]string
+	prev    map[int64]map[string]counterSnap
+	latest  map[string]models.TrafficSample // key: "deviceID:interface"
+	stats   map[int64]models.DeviceStats
 }
 
 func New(db *models.DB, hub *wshub.Hub, out chan<- models.TrafficSample) *Manager {
@@ -124,15 +124,25 @@ func (m *Manager) sync() {
 }
 
 func (m *Manager) ReloadDevice(id int64) {
-	m.mu.Lock()
-	if stop, ok := m.workers[id]; ok {
-		close(stop)
-		delete(m.workers, id)
+	m.ReloadDevices([]int64{id})
+}
+
+// ReloadDevices stops workers for the given devices once, then syncs the set.
+func (m *Manager) ReloadDevices(ids []int64) {
+	if len(ids) == 0 {
+		return
 	}
-	delete(m.prev, id)
-	delete(m.status, id)
-	delete(m.lastErr, id)
-	delete(m.stats, id)
+	m.mu.Lock()
+	for _, id := range ids {
+		if stop, ok := m.workers[id]; ok {
+			close(stop)
+			delete(m.workers, id)
+		}
+		delete(m.prev, id)
+		delete(m.status, id)
+		delete(m.lastErr, id)
+		delete(m.stats, id)
+	}
 	m.mu.Unlock()
 	m.sync()
 }
@@ -195,6 +205,28 @@ func (m *Manager) setStatus(deviceID int64, online bool, errMsg string) {
 	}
 }
 
+func (m *Manager) publishStats(deviceID int64, res mikrotik.SystemResource) {
+	st := models.DeviceStats{
+		DeviceID:    deviceID,
+		CPULoad:     res.CPULoad,
+		Uptime:      res.Uptime,
+		FreeMemory:  res.FreeMemory,
+		TotalMemory: res.TotalMemory,
+		RAMUsedPct:  ramUsedPercent(res.FreeMemory, res.TotalMemory),
+	}
+	m.mu.Lock()
+	m.stats[deviceID] = st
+	m.mu.Unlock()
+	m.hub.BroadcastDeviceStats(st)
+}
+
+func ramUsedPercent(free, total uint64) int {
+	if total == 0 || free > total {
+		return 0
+	}
+	return int((total - free) * 100 / total)
+}
+
 func (m *Manager) storeSample(s models.TrafficSample) {
 	key := fmtDeviceKey(s.DeviceID, s.InterfaceName)
 	m.mu.Lock()
@@ -230,25 +262,19 @@ func (m *Manager) runDevice(deviceID int64, stop <-chan struct{}) {
 			continue
 		}
 		ifaces, err := m.db.ListMonitoredInterfaces(deviceID)
-		if err != nil || len(ifaces) == 0 {
-			m.setStatus(deviceID, false, "no monitored interfaces — select interfaces and save")
+		if err != nil {
+			m.setStatus(deviceID, false, err.Error())
 			if !sleepOrStop(stop, time.Duration(dev.PollingIntervalSec)*time.Second) {
 				return
 			}
 			continue
 		}
+		// Empty is valid: the device is still polled for reachability, CPU, RAM, and uptime.
 		var names []string
 		for _, i := range ifaces {
 			if i.Enabled {
 				names = append(names, i.InterfaceName)
 			}
-		}
-		if len(names) == 0 {
-			m.setStatus(deviceID, false, "no enabled interfaces")
-			if !sleepOrStop(stop, time.Duration(dev.PollingIntervalSec)*time.Second) {
-				return
-			}
-			continue
 		}
 
 		client := &mikrotik.Client{
@@ -331,16 +357,13 @@ func (m *Manager) runDevice(deviceID int64, stop <-chan struct{}) {
 
 			if res, err := mikrotik.GetSystemResourceOn(conn); err != nil {
 				log.Printf("device %d resource stats: %v", deviceID, err)
-			} else {
-				st := models.DeviceStats{
-					DeviceID: deviceID,
-					CPULoad:  res.CPULoad,
-					Uptime:   res.Uptime,
+				// With no interface counters, resource stats are the only heartbeat.
+				if len(names) == 0 {
+					m.setStatus(deviceID, false, err.Error())
+					return false
 				}
-				m.mu.Lock()
-				m.stats[deviceID] = st
-				m.mu.Unlock()
-				m.hub.BroadcastDeviceStats(st)
+			} else {
+				m.publishStats(deviceID, res)
 			}
 			return true
 		}

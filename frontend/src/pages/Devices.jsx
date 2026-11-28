@@ -5,6 +5,7 @@ import {
 import { PlusOutlined, CopyOutlined, EditOutlined, DeleteOutlined, ApiOutlined } from '@ant-design/icons';
 import { Link } from 'react-router-dom';
 import { devices as devicesApi, ensureArray, decodeRebootDays, REBOOT_DAY_OPTIONS } from '../api';
+import BatchActions from '../components/BatchActions';
 import { compareNatural, sortDiscoveredGrouped } from '../utils/sort';
 import { useAuth } from '../context/AuthContext';
 
@@ -23,8 +24,11 @@ export default function Devices() {
   const [copyFrom, setCopyFrom] = useState(null);
   const [discovered, setDiscovered] = useState({});
   const [selectedIfaces, setSelectedIfaces] = useState([]);
+  const [savedIfaces, setSavedIfaces] = useState([]);
   const [form] = Form.useForm();
   const [copyForm] = Form.useForm();
+  const [selectedRowKeys, setSelectedRowKeys] = useState([]);
+  const [batchBusy, setBatchBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -42,6 +46,7 @@ export default function Devices() {
     setEditing(null);
     setDiscovered({});
     setSelectedIfaces([]);
+    setSavedIfaces([]);
     form.resetFields();
     form.setFieldsValue({
       port: 8728,
@@ -68,7 +73,9 @@ export default function Devices() {
       reboot_time: row.reboot_time || '03:00',
     });
     const ifs = ensureArray(await devicesApi.interfaces(row.id));
-    setSelectedIfaces(ifs.map((i) => i.interface_name));
+    const names = ifs.map((i) => i.interface_name);
+    setSelectedIfaces(names);
+    setSavedIfaces(names);
     setDiscovered({});
     setModalOpen(true);
   };
@@ -120,17 +127,22 @@ export default function Devices() {
         }
         dev = await devicesApi.create(v);
       }
-      if (selectedIfaces.length) {
+      const selectionChanged =
+        selectedIfaces.length !== savedIfaces.length ||
+        selectedIfaces.some((name) => !savedIfaces.includes(name));
+      if (!editing || selectionChanged) {
         const interfaces = [];
-        Object.entries(discovered).forEach(([type, items]) => {
-          (items || []).forEach((i) => {
-            if (selectedIfaces.includes(i.name)) {
-              interfaces.push({ name: i.name, type });
-            }
+        if (selectedIfaces.length) {
+          Object.entries(discovered).forEach(([type, items]) => {
+            (items || []).forEach((i) => {
+              if (selectedIfaces.includes(i.name)) {
+                interfaces.push({ name: i.name, type });
+              }
+            });
           });
-        });
-        if (!interfaces.length) {
-          selectedIfaces.forEach((name) => interfaces.push({ name, type: 'other' }));
+          if (!interfaces.length) {
+            selectedIfaces.forEach((name) => interfaces.push({ name, type: 'other' }));
+          }
         }
         await devicesApi.setInterfaces(dev.id, interfaces);
       }
@@ -139,6 +151,23 @@ export default function Devices() {
       load();
     } catch (e) {
       message.error(e.message);
+    }
+  };
+
+  const runBatch = async (action) => {
+    const ids = selectedRowKeys;
+    if (!ids.length) return;
+    setBatchBusy(true);
+    try {
+      await devicesApi.batch(ids, action);
+      const verb = { enable: 'Enabled', disable: 'Disabled', delete: 'Deleted' }[action];
+      message.success(`${verb} ${ids.length} device${ids.length === 1 ? '' : 's'}`);
+      if (action === 'delete') setSelectedRowKeys([]);
+      await load();
+    } catch (e) {
+      message.error(e.message);
+    } finally {
+      setBatchBusy(false);
     }
   };
 
@@ -234,11 +263,32 @@ export default function Devices() {
   return (
     <div>
       {isAdmin && (
-        <Button type="primary" size="small" icon={<PlusOutlined />} onClick={openCreate} style={{ marginBottom: 8 }}>
-          Add Device
-        </Button>
+        <Space size={4} wrap style={{ marginBottom: 8 }}>
+          <Button type="primary" size="small" icon={<PlusOutlined />} onClick={openCreate}>
+            Add Device
+          </Button>
+          <BatchActions selectedCount={selectedRowKeys.length} busy={batchBusy} onAction={runBatch} />
+        </Space>
       )}
-      <Table className="compact-table" size="small" rowKey="id" dataSource={list} columns={columns} pagination={{ pageSize: 30 }} />
+      <Table
+        className="compact-table"
+        size="small"
+        rowKey="id"
+        dataSource={list}
+        columns={columns}
+        pagination={{ pageSize: 30 }}
+        rowSelection={
+          isAdmin
+            ? {
+                selectedRowKeys,
+                onChange: setSelectedRowKeys,
+                columnWidth: 32,
+                preserveSelectedRowKeys: true,
+                selections: [Table.SELECTION_ALL, Table.SELECTION_INVERT, Table.SELECTION_NONE],
+              }
+            : undefined
+        }
+      />
 
       <Modal title={editing ? 'Edit Device' : 'Add Device'} open={modalOpen} onOk={save} onCancel={() => setModalOpen(false)} maskClosable={false} width={520}>
         <Form form={form} layout="vertical" size="small">
@@ -320,7 +370,7 @@ export default function Devices() {
             }}
           </Form.Item>
           {isAdmin && (
-            <Space>
+            <Space wrap>
               <Button size="small" icon={<ApiOutlined />} onClick={fetchInterfaces}>
                 Fetch Interfaces
               </Button>
@@ -329,7 +379,28 @@ export default function Devices() {
                   Refresh from device
                 </Button>
               )}
+              {selectedIfaces.length > 0 && (
+                <Button size="small" onClick={() => setSelectedIfaces([])}>
+                  Clear interfaces
+                </Button>
+              )}
             </Space>
+          )}
+          <div style={{ marginTop: 8, fontSize: 11, color: '#8c8c8c' }}>
+            Optional. Leave none selected to schedule reboots and show online status, CPU, RAM, and uptime only.
+          </div>
+          {ifacePanels.length === 0 && selectedIfaces.length > 0 && (
+            <Checkbox.Group
+              value={selectedIfaces}
+              onChange={setSelectedIfaces}
+              style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 8 }}
+            >
+              {selectedIfaces.map((name) => (
+                <Checkbox key={name} value={name} style={{ fontSize: 11 }}>
+                  {name}
+                </Checkbox>
+              ))}
+            </Checkbox.Group>
           )}
           {ifacePanels.length > 0 && <Collapse size="small" items={ifacePanels} style={{ marginTop: 8 }} />}
         </Form>

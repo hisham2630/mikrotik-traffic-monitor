@@ -47,7 +47,12 @@ function flattenRows(overview) {
   return rows;
 }
 
-export default function DashboardTableView({ overview, live }) {
+function ramLabel(stats) {
+  if (!stats?.total_memory) return '—';
+  return `${stats.ram_used_pct}%`;
+}
+
+export default function DashboardTableView({ overview, live, deviceStatsById = {} }) {
   const tableRows = useMemo(() => {
     const base = flattenRows(overview);
     return base.map((r) => {
@@ -80,7 +85,7 @@ export default function DashboardTableView({ overview, live }) {
     {
       title: 'Interface',
       dataIndex: 'iface',
-      width: 160,
+      width: 200,
       ellipsis: true,
       render: (v, r) =>
         v ? (
@@ -92,7 +97,7 @@ export default function DashboardTableView({ overview, live }) {
           </Space>
         ) : (
           <Text type="secondary" style={{ fontSize: 11 }}>
-            No interfaces selected
+            no monitored interfaces
           </Text>
         ),
     },
@@ -100,17 +105,42 @@ export default function DashboardTableView({ overview, live }) {
       title: 'TX',
       width: 72,
       align: 'right',
-      render: (_, r) => (
-        <Text style={{ fontSize: 11, color: '#69b1ff' }}>{formatBps(r.tx)}</Text>
-      ),
+      render: (_, r) =>
+        r.iface ? (
+          <Text style={{ fontSize: 11, color: '#69b1ff' }}>{formatBps(r.tx)}</Text>
+        ) : (
+          <Text type="secondary" style={{ fontSize: 11 }}>—</Text>
+        ),
     },
     {
       title: 'RX',
       width: 72,
       align: 'right',
-      render: (_, r) => (
-        <Text style={{ fontSize: 11, color: '#95de64' }}>{formatBps(r.rx)}</Text>
-      ),
+      render: (_, r) =>
+        r.iface ? (
+          <Text style={{ fontSize: 11, color: '#95de64' }}>{formatBps(r.rx)}</Text>
+        ) : (
+          <Text type="secondary" style={{ fontSize: 11 }}>—</Text>
+        ),
+    },
+    {
+      title: 'CPU',
+      width: 48,
+      render: (_, r) => {
+        const stats = deviceStatsById[r.deviceId];
+        return stats ? `${stats.cpu_load}%` : '—';
+      },
+    },
+    {
+      title: 'RAM',
+      width: 48,
+      render: (_, r) => ramLabel(deviceStatsById[r.deviceId]),
+    },
+    {
+      title: 'Uptime',
+      width: 88,
+      ellipsis: true,
+      render: (_, r) => deviceStatsById[r.deviceId]?.uptime || '—',
     },
     {
       title: 'Poll',
@@ -122,6 +152,15 @@ export default function DashboardTableView({ overview, live }) {
       width: 90,
       render: (_, r) => {
         if (!r.enabled) return <Tag style={{ margin: 0, fontSize: 10 }}>disabled</Tag>;
+        if (!r.iface) {
+          return r.online ? (
+            <Tag color="success" style={{ margin: 0, fontSize: 10 }}>online</Tag>
+          ) : (
+            <Tooltip title={r.lastError || 'Offline'}>
+              <Tag color="error" style={{ margin: 0, fontSize: 10 }}>offline</Tag>
+            </Tooltip>
+          );
+        }
         if (r.online) return <Tag color="success" style={{ margin: 0, fontSize: 10 }}>online</Tag>;
         const err = r.lastError || 'offline';
         return (

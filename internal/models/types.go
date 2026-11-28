@@ -59,32 +59,32 @@ type DiscoveredInterface struct {
 }
 
 type AlertRule struct {
-	ID           int64     `json:"id"`
-	DeviceID     int64     `json:"device_id"`
-	InterfaceID  *int64    `json:"interface_id"`
-	Direction    string    `json:"direction"`
-	Condition    string    `json:"condition"`
-	ThresholdBps int64     `json:"threshold_bps"`
-	DurationSec  int       `json:"duration_sec"`
+	ID             int64     `json:"id"`
+	DeviceID       int64     `json:"device_id"`
+	InterfaceID    *int64    `json:"interface_id"`
+	Direction      string    `json:"direction"`
+	Condition      string    `json:"condition"`
+	ThresholdBps   int64     `json:"threshold_bps"`
+	DurationSec    int       `json:"duration_sec"`
 	CooldownSec    int       `json:"cooldown_sec"`
 	NotifyWhatsApp bool      `json:"notify_whatsapp"`
 	NotifyTelegram bool      `json:"notify_telegram"`
 	Enabled        bool      `json:"enabled"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 }
 
 type AlertRuleInput struct {
-	DeviceID      int64  `json:"device_id"`
-	InterfaceID   *int64 `json:"interface_id"`
-	Direction     string `json:"direction"`
-	Condition     string `json:"condition"`
-	ThresholdBps  int64  `json:"threshold_bps"`
-	DurationSec   int    `json:"duration_sec"`
-	CooldownSec    int  `json:"cooldown_sec"`
-	NotifyWhatsApp bool `json:"notify_whatsapp"`
-	NotifyTelegram bool `json:"notify_telegram"`
-	Enabled        bool `json:"enabled"`
+	DeviceID       int64  `json:"device_id"`
+	InterfaceID    *int64 `json:"interface_id"`
+	Direction      string `json:"direction"`
+	Condition      string `json:"condition"`
+	ThresholdBps   int64  `json:"threshold_bps"`
+	DurationSec    int    `json:"duration_sec"`
+	CooldownSec    int    `json:"cooldown_sec"`
+	NotifyWhatsApp bool   `json:"notify_whatsapp"`
+	NotifyTelegram bool   `json:"notify_telegram"`
+	Enabled        bool   `json:"enabled"`
 }
 
 type NotificationConfig struct {
@@ -99,9 +99,9 @@ type NotificationConfig struct {
 }
 
 type AppSettings struct {
-	ID             int    `json:"id"`
-	RetentionDays  int    `json:"retention_days"`
-	ServerSecret   string `json:"-"`
+	ID            int    `json:"id"`
+	RetentionDays int    `json:"retention_days"`
+	ServerSecret  string `json:"-"`
 }
 
 type TrafficSample struct {
@@ -132,7 +132,10 @@ type DeviceStatus struct {
 }
 
 type DeviceStats struct {
-	DeviceID int64  `json:"device_id"`
-	CPULoad  int    `json:"cpu_load"`
-	Uptime   string `json:"uptime"`
+	DeviceID    int64  `json:"device_id"`
+	CPULoad     int    `json:"cpu_load"`
+	Uptime      string `json:"uptime"`
+	FreeMemory  uint64 `json:"free_memory"`
+	TotalMemory uint64 `json:"total_memory"`
+	RAMUsedPct  int    `json:"ram_used_pct"`
 }

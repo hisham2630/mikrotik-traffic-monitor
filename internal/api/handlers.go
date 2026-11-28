@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -39,6 +40,7 @@ func (s *Server) Routes() chi.Router {
 		r.Get("/dashboard", s.dashboardOverview)
 		r.Get("/devices", s.listDevices)
 		r.Post("/devices", s.createDevice)
+		r.Post("/devices/batch", s.batchDevices)
 		r.Post("/devices/preview-discover", s.previewDiscover)
 		r.Get("/devices/{id}", s.getDevice)
 		r.Put("/devices/{id}", s.updateDevice)
@@ -52,6 +54,7 @@ func (s *Server) Routes() chi.Router {
 
 		r.Get("/alert-rules", s.listRules)
 		r.Post("/alert-rules", s.createRule)
+		r.Post("/alert-rules/batch", s.batchRules)
 		r.Put("/alert-rules/{id}", s.updateRule)
 		r.Delete("/alert-rules/{id}", s.deleteRule)
 
@@ -178,7 +181,7 @@ func (s *Server) dashboardOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	type row struct {
 		models.Device
-		Interfaces []ifaceLive        `json:"interfaces"`
+		Interfaces []ifaceLive         `json:"interfaces"`
 		Stats      *models.DeviceStats `json:"stats,omitempty"`
 	}
 	out := make([]row, 0, len(devs))
@@ -238,7 +241,15 @@ func (s *Server) getDevice(w http.ResponseWriter, r *http.Request) {
 	}
 	dev.Online = s.Poller.IsOnline(dev.ID)
 	dev.LastError = s.Poller.LastError(dev.ID)
-	writeJSON(w, http.StatusOK, dev)
+	out := struct {
+		*models.Device
+		Stats *models.DeviceStats `json:"stats,omitempty"`
+	}{Device: dev}
+	if st, ok := s.Poller.LatestStats(dev.ID); ok {
+		cp := st
+		out.Stats = &cp
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) createDevice(w http.ResponseWriter, r *http.Request) {
@@ -260,7 +271,8 @@ func (s *Server) createDevice(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	// Poller starts when interfaces are saved (setInterfaces) or via sync loop.
+	// Poller starts via the sync loop, or immediately when interfaces are saved.
+	// A device with no interfaces is still polled for reachability and system stats.
 	writeJSON(w, http.StatusCreated, dev)
 }
 
@@ -286,6 +298,23 @@ func (s *Server) updateDevice(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Poller.ReloadDevice(id)
 	writeJSON(w, http.StatusOK, dev)
+}
+
+func (s *Server) batchDevices(w http.ResponseWriter, r *http.Request) {
+	s.runBatch(w, r, func(ids []int64, action string) error {
+		switch action {
+		case "enable":
+			return s.DB.SetDevicesEnabled(ids, true)
+		case "disable":
+			return s.DB.SetDevicesEnabled(ids, false)
+		default:
+			return s.DB.DeleteDevices(ids)
+		}
+	}, func(ids []int64) {
+		if s.Poller != nil {
+			s.Poller.ReloadDevices(ids)
+		}
+	})
 }
 
 func (s *Server) deleteDevice(w http.ResponseWriter, r *http.Request) {
@@ -549,6 +578,19 @@ func (s *Server) updateRule(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, rule)
 }
 
+func (s *Server) batchRules(w http.ResponseWriter, r *http.Request) {
+	s.runBatch(w, r, func(ids []int64, action string) error {
+		switch action {
+		case "enable":
+			return s.DB.SetAlertRulesEnabled(ids, true)
+		case "disable":
+			return s.DB.SetAlertRulesEnabled(ids, false)
+		default:
+			return s.DB.DeleteAlertRules(ids)
+		}
+	}, nil)
+}
+
 func (s *Server) deleteRule(w http.ResponseWriter, r *http.Request) {
 	if auth.ClaimsFromContext(r.Context()).Role != "admin" {
 		writeError(w, http.StatusForbidden, "admin only")
@@ -560,6 +602,40 @@ func (s *Server) deleteRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) runBatch(w http.ResponseWriter, r *http.Request, apply func(ids []int64, action string) error, after func(ids []int64)) {
+	if auth.ClaimsFromContext(r.Context()).Role != "admin" {
+		writeError(w, http.StatusForbidden, "admin only")
+		return
+	}
+	var req struct {
+		IDs    []int64 `json:"ids"`
+		Action string  `json:"action"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	action := strings.TrimSpace(req.Action)
+	switch action {
+	case "enable", "disable", "delete":
+	default:
+		writeError(w, http.StatusBadRequest, "action must be enable, disable, or delete")
+		return
+	}
+	if err := apply(req.IDs, action); err != nil {
+		if errors.Is(err, models.ErrBatchInput) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if after != nil {
+		after(req.IDs)
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 func (s *Server) listAlertHistory(w http.ResponseWriter, r *http.Request) {

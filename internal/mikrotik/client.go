@@ -35,13 +35,15 @@ func Ping(conn *routeros.Client) error {
 	return err
 }
 
-// SystemResource holds CPU load and uptime from /system/resource/print.
+// SystemResource holds CPU, memory, and uptime from /system/resource/print.
 type SystemResource struct {
-	CPULoad int
-	Uptime  string
+	CPULoad     int
+	Uptime      string
+	FreeMemory  uint64
+	TotalMemory uint64
 }
 
-// GetSystemResourceOn reads cpu-load and uptime using an existing session.
+// GetSystemResourceOn reads cpu-load, memory, and uptime using an existing session.
 func GetSystemResourceOn(conn *routeros.Client) (SystemResource, error) {
 	reply, err := conn.Run("/system/resource/print")
 	if err != nil {
@@ -51,10 +53,11 @@ func GetSystemResourceOn(conn *routeros.Client) (SystemResource, error) {
 		return SystemResource{}, fmt.Errorf("empty resource reply")
 	}
 	m := reply.Re[0].Map
-	cpu := parseInt(m["cpu-load"])
 	return SystemResource{
-		CPULoad: cpu,
-		Uptime:  strings.TrimSpace(m["uptime"]),
+		CPULoad:     parseInt(m["cpu-load"]),
+		Uptime:      strings.TrimSpace(m["uptime"]),
+		FreeMemory:  parseUint64(m["free-memory"]),
+		TotalMemory: parseUint64(m["total-memory"]),
 	}, nil
 }
 

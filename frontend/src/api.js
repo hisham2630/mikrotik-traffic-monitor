@@ -104,6 +104,8 @@ export const devices = {
   create: (body) => request('/devices', { method: 'POST', body: JSON.stringify(deviceWriteBody(body)) }),
   update: (id, body) => request(`/devices/${id}`, { method: 'PUT', body: JSON.stringify(deviceWriteBody(body)) }),
   delete: (id) => request(`/devices/${id}`, { method: 'DELETE' }),
+  batch: (ids, action) =>
+    request('/devices/batch', { method: 'POST', body: JSON.stringify({ ids, action }) }),
   copy: (id, body) => request(`/devices/${id}/copy`, { method: 'POST', body: JSON.stringify(body) }),
   test: (id, body) => request(`/devices/${id}/test`, { method: 'POST', body: JSON.stringify(body || {}) }),
   discover: (id) => request(`/devices/${id}/discover`),
@@ -122,6 +124,8 @@ export const rules = {
   create: (body) => request('/alert-rules', { method: 'POST', body: JSON.stringify(body) }),
   update: (id, body) => request(`/alert-rules/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   delete: (id) => request(`/alert-rules/${id}`, { method: 'DELETE' }),
+  batch: (ids, action) =>
+    request('/alert-rules/batch', { method: 'POST', body: JSON.stringify({ ids, action }) }),
 };
 
 export const settings = {

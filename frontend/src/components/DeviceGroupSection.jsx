@@ -88,6 +88,9 @@ export default function DeviceGroupSection({
             {device && stats && (
               <span className="device-group-stats">
                 <span className="device-group-stat">CPU {stats.cpu_load}%</span>
+                <span className="device-group-stat">
+                  RAM {stats.total_memory ? `${stats.ram_used_pct}%` : '—'}
+                </span>
                 <span className="device-group-stat">Up {stats.uptime || '—'}</span>
               </span>
             )}
@@ -152,11 +155,11 @@ export default function DeviceGroupSection({
                       />
                     ))
                   : [
-                      <DeviceCard key={d.id} device={d} live={live} />,
+                      <DeviceCard key={d.id} device={d} live={live} stats={deviceStatsById[d.id]} />,
                     ]
               )
             : devices.map((d) => (
-                <DeviceCard key={d.id} device={d} live={live} />
+                <DeviceCard key={d.id} device={d} live={live} stats={deviceStatsById[d.id]} />
               ))}
         </div>
       )}

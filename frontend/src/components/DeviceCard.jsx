@@ -22,11 +22,17 @@ function ifaceBadgeClass(tx, rx, online) {
   return 'device-card-badge device-card-badge--idle';
 }
 
-export default function DeviceCard({ device, live }) {
+function ramLabel(stats) {
+  if (!stats?.total_memory) return '—';
+  return `${stats.ram_used_pct}%`;
+}
+
+export default function DeviceCard({ device, live, stats }) {
   const ifaces = sortByName(device.interfaces || []);
   const online = device.enabled && device.online;
   const offline = device.enabled && !device.online;
   const disabled = !device.enabled;
+  const unmonitored = ifaces.length === 0 && !disabled;
 
   let cardClass = 'device-card';
   if (disabled) cardClass += ' device-card--disabled';
@@ -54,7 +60,7 @@ export default function DeviceCard({ device, live }) {
         {disabled && (
           <span className="device-card-alert">Disabled</span>
         )}
-        {offline && (
+        {offline && !unmonitored && (
           <Tooltip title={device.last_error || 'Offline'}>
             <span className="device-card-alert">
               {device.last_error
@@ -65,8 +71,18 @@ export default function DeviceCard({ device, live }) {
             </span>
           </Tooltip>
         )}
-        {ifaces.length === 0 && !disabled && (
-          <span className="device-card-badge device-card-badge--idle">No interfaces</span>
+        {unmonitored && (
+          <Tooltip title={offline ? device.last_error || 'Offline' : 'Online'}>
+            <span
+              className={`device-card-badge device-card-badge--empty ${
+                offline ? 'device-card-badge--offline' : 'device-card-badge--idle'
+              }`}
+            >
+              <span className="device-card-badge-name">
+                {online ? 'online, no monitored interfaces' : 'offline, no monitored interfaces'}
+              </span>
+            </span>
+          </Tooltip>
         )}
         {ifaces.map((iface) => {
           const key = `${device.id}:${iface.interface_name}`;
@@ -90,6 +106,13 @@ export default function DeviceCard({ device, live }) {
       </div>
 
       <div className="device-card-meta">
+        {stats && (
+          <span className="device-card-stats" title={`CPU ${stats.cpu_load}% · RAM ${ramLabel(stats)} · Up ${stats.uptime || '—'}`}>
+            <span>CPU {stats.cpu_load}%</span>
+            <span>RAM {ramLabel(stats)}</span>
+            <span>Up {stats.uptime || '—'}</span>
+          </span>
+        )}
         <span className="device-card-poll">{device.polling_interval_sec}s</span>
       </div>
 

@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Table, Button, Space, Modal, Form, Select, Input, InputNumber, Switch, Checkbox, message, Popconfirm, Tabs } from 'antd';
 import { PlusOutlined, DeleteOutlined, EditOutlined, CopyOutlined } from '@ant-design/icons';
 import { rules as rulesApi, devices as devicesApi, alerts, ensureArray, formatBps, parseBps } from '../api';
+import BatchActions from '../components/BatchActions';
 import { useAuth } from '../context/AuthContext';
 import { sortByName } from '../utils/sort';
 
@@ -35,6 +36,8 @@ export default function AlertRules() {
   const [copying, setCopying] = useState(false);
   const [ifaces, setIfaces] = useState([]);
   const [form] = Form.useForm();
+  const [selectedRowKeys, setSelectedRowKeys] = useState([]);
+  const [batchBusy, setBatchBusy] = useState(false);
 
   const load = useCallback(async () => {
     const [rulesRes, devicesRes, historyRes] = await Promise.allSettled([
@@ -163,6 +166,23 @@ export default function AlertRules() {
     }
   };
 
+  const runBatch = async (action) => {
+    const ids = selectedRowKeys;
+    if (!ids.length) return;
+    setBatchBusy(true);
+    try {
+      await rulesApi.batch(ids, action);
+      const verb = { enable: 'Enabled', disable: 'Disabled', delete: 'Deleted' }[action];
+      message.success(`${verb} ${ids.length} rule${ids.length === 1 ? '' : 's'}`);
+      if (action === 'delete') setSelectedRowKeys([]);
+      await load();
+    } catch (e) {
+      message.error(e.message);
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+
   const deviceName = (id) => deviceList.find((d) => d.id === id)?.name || id;
   const ifaceName = (rule) => {
     if (!rule.interface_id) return 'All';
@@ -230,11 +250,32 @@ export default function AlertRules() {
             children: (
               <>
                 {isAdmin && (
-                  <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => openModal()} style={{ marginBottom: 8 }}>
-                    Add Rule
-                  </Button>
+                  <Space size={4} wrap style={{ marginBottom: 8 }}>
+                    <Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => openModal()}>
+                      Add Rule
+                    </Button>
+                    <BatchActions selectedCount={selectedRowKeys.length} busy={batchBusy} onAction={runBatch} />
+                  </Space>
                 )}
-                <Table className="compact-table" size="small" rowKey="id" dataSource={ruleList} columns={ruleColumns} pagination={{ pageSize: 20 }} />
+                <Table
+                  className="compact-table"
+                  size="small"
+                  rowKey="id"
+                  dataSource={ruleList}
+                  columns={ruleColumns}
+                  pagination={{ pageSize: 20 }}
+                  rowSelection={
+                    isAdmin
+                      ? {
+                          selectedRowKeys,
+                          onChange: setSelectedRowKeys,
+                          columnWidth: 32,
+                          preserveSelectedRowKeys: true,
+                          selections: [Table.SELECTION_ALL, Table.SELECTION_INVERT, Table.SELECTION_NONE],
+                        }
+                      : undefined
+                  }
+                />
               </>
             ),
           },

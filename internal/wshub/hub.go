@@ -23,7 +23,7 @@ type SnapshotFunc func(deviceIDs []int64) []models.TrafficSample
 // StatusFunc returns current online/error state for the given device IDs.
 type StatusFunc func(deviceIDs []int64) []models.DeviceStatus
 
-// DeviceStatsFunc returns latest CPU/uptime for the given device IDs.
+// DeviceStatsFunc returns latest CPU, RAM, and uptime for the given device IDs.
 type DeviceStatsFunc func(deviceIDs []int64) []models.DeviceStats
 
 type Hub struct {
